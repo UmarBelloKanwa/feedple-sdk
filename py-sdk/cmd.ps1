@@ -1,0 +1,1 @@
+pyenv activate feedple-sdk
