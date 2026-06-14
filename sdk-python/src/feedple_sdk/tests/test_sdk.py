@@ -4,7 +4,7 @@ from feedple_sdk import Identity
 from feedple_sdk.integrations.fastapi import Feedple 
 
 app = FastAPI()
-db = create_engine("sqlite:///:mem1ory:")
+db = create_engine("sqlite:///:memory:")
 
 sdk = Feedple(
     app=app,
