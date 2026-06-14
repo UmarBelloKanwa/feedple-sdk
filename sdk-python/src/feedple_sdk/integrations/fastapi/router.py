@@ -1,13 +1,22 @@
 # router.py
-from fastapi import APIRouter, Query, Request, HTTPException
-from sqlalchemy import text
+from fastapi import APIRouter, Query, Header, Request, HTTPException
+from sqlalchemy import text, inspect
 from feedple_sdk.core._secrets import verify_secret_key
+from feedple_sdk.core.routes import Tags, PREFIX, QUERY, SCHEMA
+from .schema import get_schema
 
+router = APIRouter(prefix=PREFIX, tags=Tags)
 
-router = APIRouter(prefix="/feedple", tags=["feedple"])
+@router.get(SCHEMA)
+def schema(
+    request: Request,
+    x_secret_key: str = Header(..., alias="X-Secret-Key"),
+):
+    verify_secret_key(x_secret_key)
+    sdk = request.app.state.feedple
+    return get_schema(sdk.db, sdk.identity.allowed_tables)
 
-
-@router.get("/query")
+@router.post(QUERY)
 def query(
     request: Request,
     sql: str = Query(...),
