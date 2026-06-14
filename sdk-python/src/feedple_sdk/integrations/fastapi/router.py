@@ -1,7 +1,7 @@
 # router.py
 from fastapi import APIRouter, Query, Request, HTTPException
 from sqlalchemy import text
-from ..core._secrets import verify_secret_key
+from feedple_sdk.core._secrets import verify_secret_key
 
 
 router = APIRouter(prefix="/feedple", tags=["feedple"])

@@ -1,9 +1,10 @@
 from fastapi import FastAPI
 from sqlalchemy import create_engine
-from feedple_sdk.fastapi import Feedple, Identity, Role
+from feedple_sdk import Identity
+from feedple_sdk.integrations.fastapi import Feedple 
 
 app = FastAPI()
-db = create_engine("postgresql://...")
+db = create_engine("sqlite:///:mem1ory:")
 
 sdk = Feedple(
     app=app,

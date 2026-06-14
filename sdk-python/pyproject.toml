@@ -1,18 +1,21 @@
+# ── Build system ────────────────────────────────────────────────────────────────
+# Tells pip how to build your package. Hatchling is the build backend hatch uses.
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
+# ── Project metadata ─────────────────────────────────────────────────────────────
 [project]
 name = "feedple-sdk"
-dynamic = ["version"]
+dynamic = ["version"]                                                         # version is read from __about__.py, not hardcoded here
 description = 'Python SDK for Feedple AI'
 readme = "README.md"
 requires-python = ">=3.8"
 license = "MIT"
 keywords = []
-authors = [
-  { name = "Umar Bello Kanwa", email = "umarbellokanwa@gmail.com" },
-]
+authors = [{ name = "Umar Bello Kanwa", email = "umarbellokanwa@gmail.com" }]
+
+# Labels shown on PyPI to help users find your package
 classifiers = [
   "Development Status :: 4 - Beta",
   "Programming Language :: Python",
@@ -24,67 +27,89 @@ classifiers = [
   "Programming Language :: Python :: Implementation :: CPython",
   "Programming Language :: Python :: Implementation :: PyPy",
 ]
-dependencies = [
-  "sqlglot",
-]
 
+# Core dependencies every tenant gets regardless of framework choice
+dependencies = ["sqlglot"]
 
+# ── Optional dependencies ────────────────────────────────────────────────────────
+# Tenants install only what they need:
+#   pip install feedple-sdk[fastapi]
+#   pip install feedple-sdk[django]
+#   pip install feedple-sdk[flask]
 [project.optional-dependencies]
-fastapi = [
-  "fastapi", 
+fastapi = ["fastapi", "sqlalchemy"]
+django = ["django", "djangorestframework", "sqlalchemy"]
+flask = ["flask", "flask-sqlalchemy"]
+
+# What you install locally when developing the SDK (never shipped to tenants)
+dev = [
+  "fastapi",
   "sqlalchemy",
-]
-django = [
-    "django",
-    "djangorestframework",
-    "psycopg2-binary",
-    "sqlalchemy",
+  # "django",
+  # "flask",
+  # "flask-sqlalchemy",
+  "pytest",
 ]
 
-flask = [
-    "flask",
-    "flask-sqlalchemy",
-]
-
+# ── PyPI links ───────────────────────────────────────────────────────────────────
+# Links shown on your package's PyPI page
 [project.urls]
 Documentation = "https://github.com/Umar Bello Kanwa/feedple-sdk#readme"
 Issues = "https://github.com/Umar Bello Kanwa/feedple-sdk/issues"
 Source = "https://github.com/Umar Bello Kanwa/feedple-sdk"
 
+# ── Versioning ───────────────────────────────────────────────────────────────────
+# Tells hatch where to read the version number from
 [tool.hatch.version]
 path = "src/feedple_sdk/__about__.py"
 
+# ── Type checking ────────────────────────────────────────────────────────────────
+# A separate hatch environment just for running mypy (type checker)
 [tool.hatch.envs.types]
-extra-dependencies = [
-  "mypy>=1.0.0",
-]
+extra-dependencies = ["mypy>=1.0.0"]
+
 [tool.hatch.envs.types.scripts]
 check = "mypy --install-types --non-interactive {args:src/feedple_sdk tests}"
 
+# ── Test coverage ────────────────────────────────────────────────────────────────
+# Tells pytest-cov which source files to measure coverage on
 [tool.coverage.run]
 source_pkgs = ["feedple_sdk", "tests"]
-branch = true
-parallel = true
+branch = true # also track which branches (if/else) were hit
+parallel = true # safe to run multiple coverage processes at once
 omit = [
   "src/feedple_sdk/__about__.py",
-]
+] # don't measure coverage on the version file
 
+# Where coverage should look for source files
 [tool.coverage.paths]
 feedple_sdk = ["src/feedple_sdk", "*/feedple-sdk/src/feedple_sdk"]
 tests = ["tests", "*/feedple-sdk/tests"]
 
+# What to exclude from the coverage report
 [tool.coverage.report]
 exclude_lines = [
-  "no cov",
-  "if __name__ == .__main__.:",
-  "if TYPE_CHECKING:",
+  "no cov",                     # any line with this comment
+  "if __name__ == .__main__.:", # script entrypoints
+  "if TYPE_CHECKING:",          # type-only imports
 ]
 
+# ── Default hatch environment ────────────────────────────────────────────────────
+# The environment hatch creates when you run `hatch run ...`
+# This is what gets installed when you develop the SDK
 [tool.hatch.envs.default]
 dependencies = [
   "pytest",
+  "fastapi",
+  "sqlalchemy",
+  # "django",
+  # "flask",
+  # "flask-sqlalchemy",
 ]
 
+# Scripts you can run with `hatch run <script>`
+#   hatch run test      → runs pytest
+#   hatch run test-v    → runs pytest with verbose output
 [tool.hatch.envs.default.scripts]
 test = "pytest"
 test-v = "pytest -v"

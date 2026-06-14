@@ -1,3 +1,2 @@
-# SPDX-FileCopyrightText: 2026-present Umar Bello Kanwa <umarbellokanwa@gmail.com>
-#
-# SPDX-License-Identifier: MIT
+# src/feedple_sdk/__init__.py
+from .core.policy import Identity
