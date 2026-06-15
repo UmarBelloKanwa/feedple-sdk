@@ -16,6 +16,9 @@ class SQLCompiler:
         return [t.name for t in ast.find_all(exp.Table) if t.name]
 
     def validate_access(self, tables: List[str]) -> None:
+        if self.policy.identity.all_tables:
+            return
+        
         for table in tables:
             if not self.policy.can_access_table(table):
                 raise PermissionError(f"Access denied to table: {table}")
