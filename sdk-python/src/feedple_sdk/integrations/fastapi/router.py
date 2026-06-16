@@ -2,10 +2,14 @@
 from fastapi import APIRouter, Query, Header, Request, HTTPException
 from sqlalchemy import text, inspect
 from feedple_sdk.core._secrets import verify_secret_key
-from feedple_sdk.core.routes import Tags, PREFIX, QUERY, SCHEMA
+from feedple_sdk.core.routes import Tags, PREFIX, QUERY, SCHEMA, HEALTH
 from feedple_sdk.integrations.fastapi.schema import get_schema
 
 router = APIRouter(prefix=PREFIX, tags=Tags)
+
+@router.get(HEALTH)
+def health():
+    return {"status": "ok"}
 
 @router.get(SCHEMA)
 def schema(
