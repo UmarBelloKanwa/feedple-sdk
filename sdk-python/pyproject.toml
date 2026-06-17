@@ -36,14 +36,14 @@ dependencies = ["sqlglot"]
 #   pip install feedple-sdk[fastapi]
 #   pip install feedple-sdk[django]
 #   pip install feedple-sdk[flask]
-[project.optional-dependencies]
-fastapi = ["fastapi", "sqlalchemy"]
-django = ["django", "djangorestframework", "sqlalchemy"]
-flask = ["flask", "flask-sqlalchemy"]
+# [project.optional-dependencies]
+# fastapi = ["fastapi", "sqlalchemy"]
+# django = ["django", "djangorestframework", "sqlalchemy"]
+# flask = ["flask", "flask-sqlalchemy"]
 
 # What you install locally when developing the SDK (never shipped to tenants)
 dev = [
-  "fastapi",
+  #"fastapi",
   "sqlalchemy",
   # "django",
   # "flask",
@@ -100,11 +100,7 @@ exclude_lines = [
 [tool.hatch.envs.default]
 dependencies = [
   "pytest",
-  "fastapi",
   "sqlalchemy",
-  # "django",
-  # "flask",
-  # "flask-sqlalchemy",
 ]
 
 # Scripts you can run with `hatch run <script>`

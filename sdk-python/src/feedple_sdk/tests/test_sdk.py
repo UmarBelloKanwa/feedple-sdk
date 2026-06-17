@@ -1,16 +1,13 @@
-from fastapi import FastAPI
 from sqlalchemy import create_engine
-from feedple_sdk import Identity
-from feedple_sdk.integrations.fastapi import Feedple 
+from feedple_sdk import Identity, FeedpleSDK
 
-app = FastAPI()
 db = create_engine("sqlite:///:memory:")
 
-sdk = Feedple(
-    app=app,
+sdk = FeedpleSDK(
     db=db,
+    api_key="your_api_key_here",
     identity=Identity(
         name="admin",
-        allowed_tables=["users", "orders"],
+        all_tables=True,
     )
 )
