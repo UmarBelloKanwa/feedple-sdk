@@ -115,7 +115,7 @@ class FeedpleSDK:
         
         if self._previous_hash and self._previous_hash == new_hash:
             logger.info("Feedple: schema unchanged, skipping sync")
-            return
+            return # If nothing changed, return empty (None)
 
 
         logger.info("Feedple: sending schema via WebSocket...")
