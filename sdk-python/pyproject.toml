@@ -29,7 +29,9 @@ classifiers = [
 ]
 
 # Core dependencies every tenant gets regardless of framework choice
-dependencies = ["sqlglot"]
+dependencies = [
+  "sqlglot", "websockets", "sqlalchemy"
+]
 
 # ── Optional dependencies ────────────────────────────────────────────────────────
 # Tenants install only what they need:
@@ -43,6 +45,7 @@ dependencies = ["sqlglot"]
 
 # What you install locally when developing the SDK (never shipped to tenants)
 dev = [
+  "websockets", 
   #"fastapi",
   "sqlalchemy",
   # "django",
@@ -101,6 +104,7 @@ exclude_lines = [
 dependencies = [
   "pytest",
   "sqlalchemy",
+  "websockets", 
 ]
 
 # Scripts you can run with `hatch run <script>`

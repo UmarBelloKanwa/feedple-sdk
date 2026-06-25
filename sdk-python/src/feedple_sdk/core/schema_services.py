@@ -147,5 +147,5 @@ def filter_sensitive_columns(schema: dict) -> dict:
     return schema
 
 # def on_migration_complete():
-#     schema = introspect_db()
+#     schema = introspect_db() #db
 #     sdk.sync(schema)

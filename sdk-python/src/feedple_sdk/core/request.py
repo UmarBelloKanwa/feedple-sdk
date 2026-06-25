@@ -4,11 +4,12 @@ import urllib.request
 import urllib.error
 
 DEV_ENV = True
-
-FEEDPLE_API_BASE_URL = ("localhost:8000" if DEV_ENV else "https://feedple-ai.onrender.com") + "/api/py/v1"
+# Note: the server sets a FastAPI `root_path` of '/api/py'. To avoid duplicating
+# that prefix we target the internal versioned API paths here (e.g. '/api/v1/...').
+FEEDPLE_API_BASE_URL = ("localhost:8000" if DEV_ENV else "https://feedple-ai.onrender.com") + "/api/v1"
 
 SCHEMA_SYNC_URL = f"{FEEDPLE_API_BASE_URL}/schema/sync"
-QUERY_WEBSOCKET_URL = f"{FEEDPLE_API_BASE_URL}/query"
+FEEDPLE_WS_URL = ("ws://localhost:8000" if DEV_ENV else "wss://feedple-ai.onrender.com") + "/api/v1/tenants/ws"
 
 class SchemaSyncError(Exception):
     pass

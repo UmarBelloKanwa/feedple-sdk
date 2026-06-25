@@ -1,9 +1,14 @@
+import asyncio
 import threading
 from sqlalchemy import Engine, text
 from typing import Optional
-from .core.schema_services import send_schema_to_api, get_schema
-from feedple_sdk.core.policy import Identity
+from .core.schema_services import get_schema, _generate_schema_hash
+from .core.policy import Identity, PolicyEngine
+from .core.compiler import SQLCompiler
+from .core.websocket import FeedpleWebSocket
+from .core.request import FEEDPLE_WS_URL
 import logging
+import time
 
 logger = logging.getLogger("feedple_sdk")
 if not logger.handlers:
@@ -14,79 +19,153 @@ if not logger.handlers:
 
 class FeedpleSDK:
     def __init__(
-            self, api_key: str, 
-            db: Engine, 
-            identity: Identity,
-            auto_sync: bool = True,
-            sync_interval: int = 60,  # seconds
-        ) -> None:
+        self,
+        *,
+        api_key: str,
+        db: Engine,
+        identity: Identity,
+        auto_sync: bool = True,
+        sync_interval: int = 60,
+        # connection options
+        reconnect_enabled: bool = True,
+        max_retries: Optional[int] = None,
+        probe_before_connect: bool = False,
+    ) -> None:
+        if not api_key:
+            raise ValueError(
+                "api_key is required. Please provide a valid Feedple API key."
+            )
         self.api_key = api_key
         self.db = db
         self.identity = identity
         self.sync_interval = sync_interval
 
         self._previous_hash: Optional[str] = None
-        self._stop_event = threading.Event()
+        self._loop = asyncio.new_event_loop()
+
+        logger.info("Feedple: initializing SDK...")
+
+        self._ws = FeedpleWebSocket(
+            ws_url=FEEDPLE_WS_URL,
+            api_key=api_key,
+        )
+        # apply connection options
+        self._ws.reconnect_enabled = reconnect_enabled
+        self._ws.max_retries = max_retries
+        self._ws.probe_before_connect = probe_before_connect
+        self._ws.on_ir_request(self._execute_ir)
+        logger.info("Feedple: WebSocket client configured")
 
         self._verify_db_connection()
-        
+
+        self._thread = threading.Thread(
+            target=self._run_loop,
+            daemon=True,
+            name="feedple-worker",
+        )
+        self._thread.start()
+        logger.info("Feedple: background worker thread started")
+
         if auto_sync:
-            self._start_sync_worker()
-    
+            logger.info(f"Feedple: auto-sync enabled (interval: {self.sync_interval}s)")
+
+        logger.info("Feedple: SDK initialized successfully")
+
+    def _run_loop(self) -> None:
+        logger.info("Feedple: event loop running")
+        asyncio.set_event_loop(self._loop)
+        self._loop.run_until_complete(self._main())
+        logger.info("Feedple: event loop stopped")
+
+    async def _main(self) -> None:
+        logger.info("Feedple: starting WebSocket and sync worker...")
+        await asyncio.gather(
+            self._ws.connect(),
+            self._sync_worker(),
+        )
+
+    def _build_compiler(self) -> SQLCompiler:
+        policy = PolicyEngine(self.identity)
+        return SQLCompiler(policy)
+
     def _verify_db_connection(self) -> None:
-      logger.info("Feedple: verifying database connection...")
-      try:
-          with self.db.connect() as conn:
-              conn.execute(text("SELECT 1"))
-          logger.info("Feedple: database connection verified")
-      except Exception as e:
-          raise ConnectionError(f"Feedple SDK could not connect to the database: {e}")
-      
-    def sync_schema(self):
-        """Manually trigger a schema sync. Also called by the background worker."""
+        logger.info("Feedple: verifying database connection...")
+        try:
+            with self.db.connect() as conn:
+                conn.execute(text("SELECT 1"))
+            logger.info("Feedple: database connection verified")
+        except Exception as e:
+            raise ConnectionError(f"Feedple SDK could not connect to the database: {e}")
+
+    async def sync_schema(self) -> None:
         logger.info("Feedple: inspecting database schema...")
-        schema = get_schema(db=self.db, identity=self.identity)
+
+        # run get_schema in thread executor so it doesn't block the event loop
+        # this keeps the WebSocket heartbeat running during inspection
+        loop = asyncio.get_event_loop()
+        schema = await loop.run_in_executor(
+            None,
+            lambda: get_schema(db=self.db, identity=self.identity)
+        )
+
         logger.info(f"Feedple: schema inspected ({len(schema)} tables found)")
-        
-        logger.info("Feedple: syncing schema to Feedple API...")
-        result = send_schema_to_api(
-            schema=schema,
-            api_key=self.api_key,
-            previous_hash=self._previous_hash,
-        )
 
-        if result["status"] == "skipped":
-            logger.info("Feedple: schema unchanged, sync skipped")
-        elif result["status"] == "success":
-            self._previous_hash = result["schema_hash"]
-            logger.info("Feedple: schema synced successfully")
+        # check hash before sending
+        new_hash = _generate_schema_hash(schema)
+        
+        if self._previous_hash and self._previous_hash == new_hash:
+            logger.info("Feedple: schema unchanged, skipping sync")
+            return
 
-        return result 
-        
-    
-    def _sync_worker(self) -> None:
-        # wait before first sync so startup completes first
-        self._stop_event.wait(5)
-        
-        while not self._stop_event.is_set():
+
+        logger.info("Feedple: sending schema via WebSocket...")
+        await self._ws.send_schema(schema)
+        self._previous_hash = new_hash  # store after successful send
+        logger.info("Feedple: schema sent successfully")
+
+    async def _sync_worker(self) -> None:
+        logger.info("Feedple: sync worker started, waiting for WebSocket authentication...")
+
+        while True:
             try:
-                self.sync_schema()
+                # wait for auth on every iteration, covers first connect and every reconnect
+                await self._ws.wait_until_authenticated(timeout=30)
+                logger.info("Feedple: sync worker authenticated, running sync...")
+                await self.sync_schema()
+            except asyncio.TimeoutError:
+                logger.warning("Feedple: timed out waiting for WebSocket authentication, retrying...")
+                continue
             except Exception as e:
-                logger.warning(f"Feedple schema sync failed: {e}")  # never crash the background thread
-            self._stop_event.wait(self.sync_interval)
-    
-    def _start_sync_worker(self) -> None:
-        logger.info(f"Feedple: starting schema sync worker (interval: {self.sync_interval}s)")
-        thread = threading.Thread(
-            target=self._sync_worker,
-            daemon=True,  # dies when main process exits, no cleanup needed
-            name="feedple-schema-sync",
-        )
-        thread.start()
-        logger.info("Feedple: schema sync worker started")
-    
+                logger.warning(f"Feedple: schema sync failed: {e}")
+                self._ws._auth_event.clear()  # force re-auth wait on next iteration
+                continue
+
+            logger.info(f"Feedple: next sync in {self.sync_interval}s")
+            await asyncio.sleep(self.sync_interval)
+
+    async def _execute_ir(self, ir: dict) -> dict:
+        logger.info(f"Feedple: executing IR request...")
+        compiler = self._build_compiler()
+        sql = compiler.compile(ir["sql"])
+
+        logger.info(f"Feedple: compiled SQL, executing against database...")
+        start = time.time()
+
+        with self.db.connect() as conn:
+            result = conn.execute(text(sql))
+            rows = [dict(r._mapping) for r in result]
+
+        duration = int((time.time() - start) * 1000)
+        logger.info(f"Feedple: IR executed ({len(rows)} rows, {duration}ms)")
+
+        return {
+            "rows": rows,
+            "count": len(rows),
+            "duration_ms": duration,
+        }
+
     def stop(self) -> None:
-        """Call this on app shutdown to stop the sync worker cleanly."""
-        logger.info("Feedple: stopping schema sync worker...")
-        self._stop_event.set()
-        logger.info("Feedple: schema sync worker stopped")
+        logger.info("Feedple: stopping SDK...")
+        self._ws.stop()
+        self._loop.call_soon_threadsafe(self._loop.stop)
+        logger.info("Feedple: SDK stopped")
