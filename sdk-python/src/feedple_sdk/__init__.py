@@ -5,6 +5,7 @@ from typing import Optional
 from .core.schema_services import get_schema, _generate_schema_hash
 from .core.policy import Identity, PolicyEngine
 from .core.compiler import SQLCompiler
+from .core.ir_builder import build_query_from_ir
 from .core.websocket import FeedpleWebSocket
 from .core.request import FEEDPLE_WS_URL
 import logging
@@ -84,10 +85,6 @@ class FeedpleSDK:
             self._sync_worker(),
         )
 
-    def _build_compiler(self) -> SQLCompiler:
-        policy = PolicyEngine(self.identity)
-        return SQLCompiler(policy)
-
     def _verify_db_connection(self) -> None:
         logger.info("Feedple: verifying database connection...")
         try:
@@ -143,16 +140,24 @@ class FeedpleSDK:
             logger.info(f"Feedple: next sync in {self.sync_interval}s")
             await asyncio.sleep(self.sync_interval)
 
-    async def _execute_ir(self, ir: dict) -> dict:
-        logger.info(f"Feedple: executing IR request...")
-        compiler = self._build_compiler()
-        sql = compiler.compile(ir["sql"])
+    def _build_compiler(self) -> SQLCompiler:
+        policy = PolicyEngine(self.identity)
+        return SQLCompiler(policy) # Only use for when there is direct use of SQL codes
 
-        logger.info(f"Feedple: compiled SQL, executing against database...")
+    async def _execute_ir(self, ir: dict) -> dict:
+        logger.info(f"Feedple: validating IR request...")
+        
+        policy = PolicyEngine(self.identity)
+        policy.validate_ir_access(ir=ir)
+        
+        logger.info(f"Feedple: executing IR request...")
+        stmt = build_query_from_ir(ir=ir)
+
+        logger.info(f"Feedple: executing query against database...")
         start = time.time()
 
         with self.db.connect() as conn:
-            result = conn.execute(text(sql))
+            result = conn.execute(stmt)  # passing the Select object directly — params stay bound, never stringified
             rows = [dict(r._mapping) for r in result]
 
         duration = int((time.time() - start) * 1000)
@@ -163,7 +168,7 @@ class FeedpleSDK:
             "count": len(rows),
             "duration_ms": duration,
         }
-
+    
     def stop(self) -> None:
         logger.info("Feedple: stopping SDK...")
         self._ws.stop()

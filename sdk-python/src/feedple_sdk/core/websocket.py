@@ -105,7 +105,7 @@ class FeedpleWebSocket:
                 self._pending[msg_id].set_result(message)
 
     async def _handle_ir(self, message: dict):
-        request_id = message["id"]
+        request_id = message["payload"]["request_id"]
 
         # ack immediately
         await self._send(self._make_message("ir.ack", {"request_id": request_id}))
@@ -124,6 +124,10 @@ class FeedpleWebSocket:
             }))
 
         except Exception as e:
+            import traceback
+            tb = traceback.format_exc()
+            logger.error(f"Feedple: IR execution failed (request_id={request_id}):\n{tb}")
+
             await self._send(self._make_message("ir.error", {
                 "request_id": request_id,
                 "reason": str(e),
