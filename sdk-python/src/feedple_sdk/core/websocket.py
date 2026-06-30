@@ -6,6 +6,7 @@ import time
 import logging
 from typing import Dict, Optional, Callable
 from .schema_services import _generate_schema_hash
+from uuid import UUID
 
 logger = logging.getLogger("feedple_sdk")
 
@@ -54,7 +55,12 @@ class FeedpleWebSocket:
             raise ConnectionError("WebSocket is not connected")
 
         try:
-            await self._ws.send(json.dumps(message))
+            await self._ws.send(
+                json.dumps(
+                    message,
+                    default=lambda o: str(o) if isinstance(o, UUID) else o
+                )
+            )
         except websockets.exceptions.ConnectionClosed as e:
             self._auth_event.clear()  # immediately block any further sends
             raise ConnectionError(f"WebSocket is closed: {e}")
