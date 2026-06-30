@@ -7,6 +7,7 @@ import logging
 from typing import Dict, Optional, Callable
 from .schema_services import _generate_schema_hash
 from uuid import UUID
+from .json import SafeJSONEncoder
 
 logger = logging.getLogger("feedple_sdk")
 
@@ -58,7 +59,7 @@ class FeedpleWebSocket:
             await self._ws.send(
                 json.dumps(
                     message,
-                    default=lambda o: str(o) if isinstance(o, UUID) else o
+                    cls=SafeJSONEncoder
                 )
             )
         except websockets.exceptions.ConnectionClosed as e:
