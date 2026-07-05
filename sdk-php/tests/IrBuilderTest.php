@@ -6,6 +6,7 @@ namespace Feedple\Sdk\Tests;
 
 use Feedple\Sdk\Core\IrBuilder;
 use PHPUnit\Framework\TestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
  * Tests for IrBuilder — verifies that every IR construct produces the
@@ -169,7 +170,7 @@ class IrBuilderTest extends TestCase
 
     // ── Filter operators ──────────────────────────────────────────────────
 
-    /** @dataProvider comparisonOperatorProvider */
+    #[DataProvider('comparisonOperatorProvider')]
     public function testComparisonOperators(string $operator, string $expectedSqlOp): void
     {
         $ir = [

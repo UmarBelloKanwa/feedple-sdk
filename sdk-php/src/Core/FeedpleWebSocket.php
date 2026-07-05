@@ -378,11 +378,26 @@ class FeedpleWebSocket
     public function sendSchema(array $schema, int $chunkSize = 10): void
     {
         if (!$this->authenticated) {
+            if ($this->stopRequested) {
+                return;
+            }
+            
             $this->logger->warning("Feedple: sendSchema called before authentication, will retry when ready");
-            // Defer until authenticated — schedule a check on the next tick
-            $this->loop->futureTick(function () use ($schema, $chunkSize) {
-                $this->sendSchema($schema, $chunkSize);
-            });
+            
+            if ($this->authDeferred !== null) {
+                $this->authDeferred->promise()->then(function () use ($schema, $chunkSize) {
+                    if (!$this->stopRequested) {
+                        $this->sendSchema($schema, $chunkSize);
+                    }
+                });
+            } else {
+                // Defer until authenticated — schedule a check on the next tick
+                $this->loop->futureTick(function () use ($schema, $chunkSize) {
+                    if (!$this->stopRequested) {
+                        $this->sendSchema($schema, $chunkSize);
+                    }
+                });
+            }
             return;
         }
 
