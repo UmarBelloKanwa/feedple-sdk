@@ -82,7 +82,6 @@ class FeedpleSDK
         ?int                              $maxRetries          = null,
         bool                              $probeBeforeConnect  = false,
         private readonly ?LoggerInterface $logger              = null,
-        ?string                           $wsUrl               = null,
     ) {
         if (empty(trim($apiKey))) {
             throw new \InvalidArgumentException(
@@ -96,7 +95,7 @@ class FeedpleSDK
 
         // ── WebSocket client ───────────────────────────────────────────────
         $this->ws = new FeedpleWebSocket(
-            wsUrl:  $wsUrl ?? FEEDPLE_WS_URL,
+            wsUrl:  FEEDPLE_WS_URL,
             apiKey: $this->apiKey,
             loop:   $this->loop,
             logger: $this->buildLogger(),
