@@ -402,9 +402,25 @@ class FeedpleSDK
     {
         $this->log('info', 'Feedple: sync worker started, waiting for WebSocket authentication...');
 
-        $this->loop->addTimer(1.0, function (): void {
-            $this->runSyncCycle();
+        // Register callback to run sync immediately upon authentication
+        $this->ws->onAuthenticated(function (): void {
+            $this->log('info', 'Feedple: WebSocket authenticated, triggering initial schema sync...');
+            try {
+                $this->syncSchema();
+            } catch (\Throwable $e) {
+                $this->log('warning', "Feedple: schema sync failed: {$e->getMessage()}");
+            }
         });
+
+        // Also check if already authenticated
+        if ($this->ws->isAuthenticated()) {
+            $this->log('info', 'Feedple: already authenticated, running initial sync...');
+            try {
+                $this->syncSchema();
+            } catch (\Throwable $e) {
+                $this->log('warning', "Feedple: schema sync failed: {$e->getMessage()}");
+            }
+        }
 
         $this->loop->addPeriodicTimer((float) $this->syncInterval, function (): void {
             $this->runSyncCycle();
@@ -413,14 +429,12 @@ class FeedpleSDK
 
     private function runSyncCycle(): void
     {
-        try {
-            $this->ws->waitUntilAuthenticated(timeout: 30.0);
-        } catch (\RuntimeException) {
-            $this->log('warning', 'Feedple: timed out waiting for WebSocket authentication, retrying...');
+        if (!$this->ws->isAuthenticated()) {
+            $this->log('warning', 'Feedple: sync worker not authenticated yet, skipping periodic sync...');
             return;
         }
 
-        $this->log('info', 'Feedple: sync worker authenticated, running sync...');
+        $this->log('info', 'Feedple: sync worker authenticated, running periodic sync...');
 
         try {
             $this->syncSchema();

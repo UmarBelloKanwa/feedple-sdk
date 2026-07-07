@@ -60,6 +60,9 @@ class FeedpleWebSocket
     /** @var callable|null  Invoked with the IR payload; must return an array (rows/count/duration_ms) */
     private $irHandler = null;
 
+    /** @var callable|null  Invoked when WebSocket is successfully authenticated */
+    private $onAuthenticatedCallback = null;
+
     // ── Configuration (public, mirroring Python's mutable attributes) ───────
     public bool    $reconnectEnabled   = true;
     public ?int    $maxRetries         = null;
@@ -84,6 +87,16 @@ class FeedpleWebSocket
     public function onIrRequest(callable $handler): void
     {
         $this->irHandler = $handler;
+    }
+
+    /**
+     * Register the onAuthenticated callback.
+     *
+     * @param callable(): void $callback
+     */
+    public function onAuthenticated(callable $callback): void
+    {
+        $this->onAuthenticatedCallback = $callback;
     }
 
     /**
@@ -274,12 +287,19 @@ class FeedpleWebSocket
 
         switch ($type) {
             case 'auth.ack':
-                $this->sessionId     = $message['payload']['session_id'] ?? null;
-                $this->authenticated = true;
-                $this->logger->info("Feedple: WebSocket authenticated (session: {$this->sessionId})");
-                // Resolve the auth deferred so syncSchema() can proceed
-                $this->authDeferred?->resolve(true);
-                break;
+                 $this->sessionId     = $message['payload']['session_id'] ?? null;
+                 $this->authenticated = true;
+                 $this->logger->info("Feedple: WebSocket authenticated (session: {$this->sessionId})");
+                 // Resolve the auth deferred so syncSchema() can proceed
+                 $this->authDeferred?->resolve(true);
+                 if ($this->onAuthenticatedCallback !== null) {
+                     try {
+                         ($this->onAuthenticatedCallback)();
+                     } catch (\Throwable $e) {
+                         $this->logger->error("Feedple: onAuthenticated callback failed: {$e->getMessage()}");
+                     }
+                 }
+                 break;
 
             case 'auth.error':
                 $reason = $message['payload']['reason'] ?? 'unknown';
@@ -599,5 +619,13 @@ class FeedpleWebSocket
         $bytes[6] = chr((ord($bytes[6]) & 0x0f) | 0x40);
         $bytes[8] = chr((ord($bytes[8]) & 0x3f) | 0x80);
         return vsprintf('%s%s-%s-%s-%s-%s%s%s', str_split(bin2hex($bytes), 4));
+    }
+
+    /**
+     * Check if WebSocket client is currently authenticated.
+     */
+    public function isAuthenticated(): bool
+    {
+        return $this->authenticated;
     }
 }
