@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace Feedple\Sdk;
 
 use Feedple\Sdk\Core\FeedpleWebSocket;
-use Feedple\Sdk\Core\Identity;use Feedple\Sdk\Core\IrBuilder;
+use Feedple\Sdk\Core\Identity;
+use Feedple\Sdk\Core\IrBuilder;
 use Feedple\Sdk\Core\PolicyEngine;
 use Feedple\Sdk\Core\SchemaServices;
 use Feedple\Sdk\Core\SqlCompiler;

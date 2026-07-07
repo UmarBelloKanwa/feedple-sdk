@@ -96,9 +96,21 @@ final class DbConfig implements \JsonSerializable
 
     public function toPdo(): \PDO
     {
-        return new \PDO($this->dsn, $this->username, $this->password, $this->options + [
+        $pdo = new \PDO($this->dsn, $this->username, $this->password, $this->options + [
             \PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION,
         ]);
+
+        // MySQL treats "double quotes" as string literals by default, not
+        // identifier quoting — but the SQL this SDK generates (via
+        // IrBuilder) uses ANSI-style double-quoted identifiers like
+        // "users"."id", matching Postgres/SQLite conventions. ANSI_QUOTES
+        // mode makes MySQL accept that same syntax instead of throwing a
+        // 1064 syntax error on every query.
+        if (str_starts_with($this->dsn, 'mysql:')) {
+            $pdo->exec("SET SESSION sql_mode=(SELECT CONCAT(@@sql_mode, ',ANSI_QUOTES'))");
+        }
+
+        return $pdo;
     }
 
     /** @internal used only to write the worker control file — not for logging/debugging. */
