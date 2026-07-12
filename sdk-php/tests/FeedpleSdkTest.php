@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Feedple\Sdk\Tests;
 
 use Feedple\Sdk\FeedpleSDK;
+use Feedple\Sdk\DbConfig;
 use Feedple\Sdk\Core\Identity;
 use Feedple\Sdk\Core\SqlCompiler;
 use PHPUnit\Framework\TestCase;
@@ -12,56 +13,48 @@ use PHPUnit\Framework\TestCase;
 /**
  * Tests for FeedpleSDK construction and validation.
  *
- * Mirrors the usage pattern in Python's test_sdk.py:
- *
- *   db = create_engine("sqlite:///:memory:")
- *   sdk = FeedpleSDK(db=db, api_key="your_api_key_here", identity=Identity(...))
- *
- * DB-requiring tests are skipped when pdo_sqlite is unavailable.
- * Constructor validation tests use a mock PDO to avoid driver dependency.
+ * Mirrors the usage pattern in Python's test_sdk.py.
  */
 class FeedpleSdkTest extends TestCase
 {
-    // ── Helpers ───────────────────────────────────────────────────────────
-
     private function hasSqlite(): bool
     {
         return in_array('sqlite', \PDO::getAvailableDrivers(), strict: true);
     }
 
-    private function makePdo(): \PDO
+    private function checkSqliteAvailable(): void
     {
-        if ($this->hasSqlite()) {
-            return new \PDO('sqlite::memory:');
+        if (!$this->hasSqlite()) {
+            $this->markTestSkipped('pdo_sqlite extension is not available');
         }
-        $this->markTestSkipped('pdo_sqlite extension is not available');
     }
 
-    // ── Constructor validation (PDO mock — no real driver needed) ─────────
+    // ── Constructor validation ─────────────────────────────────────────────
 
     public function testConstructorThrowsWhenApiKeyIsEmpty(): void
     {
+        $this->checkSqliteAvailable();
+
         $this->expectException(\InvalidArgumentException::class);
         $this->expectExceptionMessageMatches('/api_key is required/');
 
-        $pdo = $this->createMock(\PDO::class);
-        // The empty-key check runs before DB verification, so the mock is fine
         new FeedpleSDK(
             apiKey:   '',
-            db:       $pdo,
+            dbConfig: DbConfig::sqlite(':memory:'),
             identity: new Identity(name: 'admin', allTables: true),
         );
     }
 
     public function testConstructorThrowsWhenApiKeyIsWhiteSpaceOnly(): void
     {
+        $this->checkSqliteAvailable();
+
         $this->expectException(\InvalidArgumentException::class);
         $this->expectExceptionMessageMatches('/api_key is required/');
 
-        $pdo = $this->createMock(\PDO::class);
         new FeedpleSDK(
             apiKey:   '   ',
-            db:       $pdo,
+            dbConfig: DbConfig::sqlite(':memory:'),
             identity: new Identity(name: 'admin', allTables: true),
         );
     }
@@ -69,15 +62,12 @@ class FeedpleSdkTest extends TestCase
     public function testConstructorThrowsWhenDbConnectionFails(): void
     {
         $this->expectException(\RuntimeException::class);
-        $this->expectExceptionMessageMatches('/could not connect to the database/');
+        $this->expectExceptionMessageMatches('/could not connect to the database/i');
 
-        // Mock PDO that throws on query() — simulates a broken connection
-        $pdo = $this->createMock(\PDO::class);
-        $pdo->method('query')->willThrowException(new \PDOException('connection refused'));
-
+        // Invalid DSN that fails connection
         new FeedpleSDK(
             apiKey:   'test_api_key',
-            db:       $pdo,
+            dbConfig: DbConfig::raw('mysql:host=invalid_host_name_should_fail;dbname=invalid;connect_timeout=1'),
             identity: new Identity(name: 'admin', allTables: true),
         );
     }
@@ -86,11 +76,11 @@ class FeedpleSdkTest extends TestCase
 
     public function testConstructorSucceedsWithValidArguments(): void
     {
-        $pdo = $this->makePdo();
+        $this->checkSqliteAvailable();
 
         $sdk = new FeedpleSDK(
             apiKey:   'test_api_key',
-            db:       $pdo,
+            dbConfig: DbConfig::sqlite(':memory:'),
             identity: new Identity(name: 'admin', allTables: true),
         );
 
@@ -100,11 +90,11 @@ class FeedpleSdkTest extends TestCase
 
     public function testConstructorAcceptsAllConnectionOptions(): void
     {
-        $pdo = $this->makePdo();
+        $this->checkSqliteAvailable();
 
         $sdk = new FeedpleSDK(
             apiKey:             'test_api_key',
-            db:                 $pdo,
+            dbConfig:           DbConfig::sqlite(':memory:'),
             identity:           new Identity(name: 'admin', allTables: true),
             autoSync:           false,
             syncInterval:       120,
@@ -121,11 +111,11 @@ class FeedpleSdkTest extends TestCase
 
     public function testBuildCompilerReturnsInstance(): void
     {
-        $pdo = $this->makePdo();
+        $this->checkSqliteAvailable();
 
         $sdk      = new FeedpleSDK(
             apiKey:   'test_key',
-            db:       $pdo,
+            dbConfig: DbConfig::sqlite(':memory:'),
             identity: new Identity(name: 'admin', allTables: true),
         );
         $compiler = $sdk->buildCompiler();
@@ -138,11 +128,11 @@ class FeedpleSdkTest extends TestCase
 
     public function testSyncSchemaInspectsEmptyDatabase(): void
     {
-        $pdo = $this->makePdo();
+        $this->checkSqliteAvailable();
 
         $sdk = new FeedpleSDK(
             apiKey:   'test_key',
-            db:       $pdo,
+            dbConfig: DbConfig::sqlite(':memory:'),
             identity: new Identity(name: 'admin', allTables: true),
         );
 

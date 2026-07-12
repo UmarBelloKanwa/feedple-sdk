@@ -140,7 +140,14 @@ class FeedpleSDK
         // Build our own connection from this config — used by this process,
         // and the same config is handed to the worker process so it builds
         // an equivalent connection independently.
-        $this->db = $dbConfig->toPdo();
+        try {
+            $this->db = $dbConfig->toPdo();
+        } catch (\Throwable $e) {
+            throw new \RuntimeException(
+                "Feedple SDK could not connect to the database: " . $e->getMessage(),
+                previous: $e
+            );
+        }
 
         $this->runtimeDir = $runtimeDir ?? sys_get_temp_dir();
 
@@ -468,6 +475,12 @@ class FeedpleSDK
             return;
         }
 
+        if ($this->ws === null) {
+            $this->log('info', 'Feedple: skipping schema transmission (main process has no WebSocket connection; the background worker handles this)');
+            $this->previousHash = $newHash;
+            return;
+        }
+
         $this->log('info', 'Feedple: sending schema via WebSocket...');
         $this->ws->sendSchema($schema);
         $this->previousHash = $newHash;
@@ -544,7 +557,19 @@ class FeedpleSDK
         $start = microtime(true);
 
         $stmt = $this->db->prepare($sql);
-        $stmt->execute($params);
+        foreach ($params as $index => $value) {
+            $paramIndex = $index + 1;
+            if (is_int($value)) {
+                $stmt->bindValue($paramIndex, $value, \PDO::PARAM_INT);
+            } elseif (is_bool($value)) {
+                $stmt->bindValue($paramIndex, $value, \PDO::PARAM_BOOL);
+            } elseif (is_null($value)) {
+                $stmt->bindValue($paramIndex, $value, \PDO::PARAM_NULL);
+            } else {
+                $stmt->bindValue($paramIndex, $value, \PDO::PARAM_STR);
+            }
+        }
+        $stmt->execute();
         $rows = $stmt->fetchAll(\PDO::FETCH_ASSOC);
 
         $durationMs = (int) ((microtime(true) - $start) * 1000);
