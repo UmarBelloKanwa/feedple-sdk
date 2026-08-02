@@ -273,6 +273,14 @@ class IrBuilder
             return ["{$colSql} ILIKE ?", [$value]];
         }
 
+        // IS NULL / IS NOT NULL operators
+        if (in_array($operator, ['is_null', 'is null'], strict: true)) {
+            return ["{$colSql} IS NULL", []];
+        }
+        if (in_array($operator, ['is_not_null', 'is not null'], strict: true)) {
+            return ["{$colSql} IS NOT NULL", []];
+        }
+
         throw new \InvalidArgumentException("Unsupported filter operator: {$operator}");
     }
 
