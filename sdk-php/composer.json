@@ -3,7 +3,6 @@
     "description": "Official PHP SDK for the Feedple AI platform",
     "type": "library",
     "license": "MIT",
-    "version": "0.0.1",
     "keywords": ["feedple", "sdk", "ai", "database", "websocket"],
     "homepage": "https://github.com/UmarBelloKanwa/feedple-sdk",
     "authors": [
